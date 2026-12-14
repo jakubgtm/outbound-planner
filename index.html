@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Outbound planner</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#F5F6F3; --surface:#FFFFFF; --ink:#16181A; --muted:#5E6460; --line:#E1E4DE;
+  --green:#3BA935; --green-ink:#22721D; --green-soft:#E7F4E5; --warn:#A8501A;
+  color-scheme:light;
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --paper:#121413; --surface:#1B1E1C; --ink:#EEF1EC; --muted:#A3AAA4; --line:#2E332F;
+    --green:#4CC245; --green-ink:#7FD979; --green-soft:#1D3120; --warn:#E8915A; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --paper:#121413; --surface:#1B1E1C; --ink:#EEF1EC; --muted:#A3AAA4; --line:#2E332F;
+  --green:#4CC245; --green-ink:#7FD979; --green-soft:#1D3120; --warn:#E8915A; color-scheme:dark;
+}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*,*::before,*::after{box-sizing:inherit}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:"Poppins",system-ui,-apple-system,"Segoe UI",sans-serif;font-size:15px;line-height:1.5}
+.wrap{max-width:1180px;margin:0 auto;padding:28px 20px 48px}
+header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;margin-bottom:22px}
+h1{font-size:26px;font-weight:700;margin:0;letter-spacing:-.01em}
+.sub{color:var(--muted);margin:2px 0 0;font-size:14px}
+.seg{display:inline-flex;background:var(--paper);border:1px solid var(--line);border-radius:999px;padding:3px}
+header .seg{background:var(--surface)}
+.seg button{border:0;background:none;font:inherit;font-size:13px;font-weight:500;color:var(--muted);padding:7px 14px;border-radius:999px;cursor:pointer;white-space:nowrap}
+header .seg button{font-size:14px;padding:8px 16px}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
+.grid{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:20px;align-items:start}
+@media (max-width:900px){.grid{grid-template-columns:1fr}}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:22px}
+h2{font-size:15px;font-weight:600;margin:0 0 10px}
+.group+.group{margin-top:20px;padding-top:18px;border-top:1px solid var(--line)}
+.goal label{display:block;font-size:14px;color:var(--muted);margin-bottom:6px}
+.goal input[type=number]{width:100%;font:inherit;font-size:34px;font-weight:700;padding:6px 12px;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink)}
+.goal input[type=range]{width:100%;margin-top:10px;accent-color:var(--green)}
+.field{display:grid;grid-template-columns:1fr 112px;align-items:center;gap:10px;margin:8px 0}
+.field.wide{grid-template-columns:1fr auto}
+.field span{font-size:14px}
+.field small{display:block;color:var(--muted);font-size:12px;line-height:1.3}
+.num{position:relative}
+.num input,.field select{width:100%;font:inherit;font-weight:600;font-size:15px;padding:7px 30px 7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink);text-align:right}
+.num input::placeholder{font-weight:400;color:var(--muted)}
+.field select{padding-right:10px;text-align:left}
+.num i{position:absolute;right:10px;top:50%;transform:translateY(-50%);font-style:normal;color:var(--muted);font-size:13px;pointer-events:none}
+input:focus-visible,button:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+.check{display:flex;align-items:center;gap:8px;font-size:14px;margin:10px 0 2px;cursor:pointer}
+.check input{accent-color:var(--green);width:16px;height:16px}
+.presets{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:4px}
+.presets button{font:inherit;font-size:13px;font-weight:500;padding:9px 6px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink);cursor:pointer}
+.presets button[aria-pressed="true"]{border-color:var(--green);background:var(--green-soft);color:var(--green-ink);font-weight:600}
+.note{font-size:12px;color:var(--muted);min-height:18px;margin:0}
+details.adv summary{cursor:pointer;font-size:14px;font-weight:500;color:var(--muted)}
+details.adv[open] summary{margin-bottom:6px}
+
+/* results */
+p,.small,.setup{text-wrap:pretty}
+.nw,.unit{white-space:nowrap}
+.lead{font-size:clamp(18px,2vw,23px);font-weight:600;letter-spacing:-.01em;line-height:1.25;margin:0 0 18px;text-wrap:balance}
+.trio{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.trio>div{padding:18px 18px 16px;position:relative}
+.trio>div+div{border-left:1px solid var(--line)}
+.trio>div:last-child{background:var(--green-soft)}
+@media (max-width:620px){.trio{grid-template-columns:1fr}.trio>div+div{border-left:0;border-top:1px solid var(--line)}}
+.trio .k{font-size:13px;color:var(--muted);margin:0 0 4px}
+.trio .big{font-size:clamp(24px,2.8vw,34px);font-weight:700;line-height:1.1;letter-spacing:-.02em;margin:0;font-variant-numeric:tabular-nums}
+.trio .big .unit{font-size:.5em;font-weight:600;letter-spacing:0;margin-left:5px}
+.trio>div:last-child .big{color:var(--green-ink)}
+.trio .small{font-size:13px;margin:6px 0 0;color:var(--muted)}
+.trio .small b{color:var(--ink);font-weight:600}
+.setup{font-size:14px;margin:14px 0 2px}
+.setup b{font-weight:600}
+.disclaimer{font-size:12px;color:var(--muted);margin:0}
+.warnline{color:var(--warn);font-size:13px;margin:6px 0 0}
+
+details.math{margin-top:18px;border-top:1px solid var(--line);padding-top:14px}
+details.math>summary{cursor:pointer;font-weight:600;font-size:15px;list-style:none;display:flex;align-items:center;gap:8px}
+details.math>summary::-webkit-details-marker{display:none}
+details.math>summary::before{content:"+";display:inline-grid;place-items:center;width:22px;height:22px;border-radius:6px;border:1px solid var(--line);font-weight:500}
+details.math[open]>summary::before{content:"−"}
+.mathgrid{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:16px}
+@media (max-width:620px){.mathgrid{grid-template-columns:1fr}}
+.ladder{list-style:none;margin:0;padding:0}
+.ladder li{display:grid;grid-template-columns:22px 1fr auto;gap:10px;align-items:center;padding:6px 0;position:relative}
+.ladder li::before{content:"";position:absolute;left:10px;top:0;bottom:0;width:2px;background:var(--line)}
+.ladder li:first-child::before{top:50%}
+.ladder li:last-child::before{bottom:50%}
+.dot{width:12px;height:12px;border-radius:50%;background:var(--surface);border:2px solid var(--green);justify-self:center;position:relative;z-index:1}
+.ladder li:last-child .dot{background:var(--green)}
+.ladder .lbl{font-size:14px}
+.ladder .lbl small{display:block;color:var(--muted);font-size:12px;line-height:1.2}
+.ladder .val{font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}
+.kv{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}
+.kv:last-child{border-bottom:0}
+.kv strong{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.kv.total{border-top:1px solid var(--ink);border-bottom:0;margin-top:2px}
+.kv.total strong{font-size:16px}
+.kv .hint{display:block;color:var(--muted);font-size:12px}
+.subh{font-size:14px;font-weight:600;margin:0 0 6px}
+.subh+*{margin-top:0}
+.block+.block{margin-top:18px}
+.foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:12px;margin-top:20px}
+.btn{font:inherit;font-weight:600;font-size:14px;border:0;border-radius:10px;padding:12px 18px;background:var(--green);color:#fff;cursor:pointer}
+.status{font-size:13px;color:var(--green-ink)}
+textarea.copybox{position:absolute;left:-9999px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Outbound planner</h1>
+      <p class="sub">What it costs, what it brings in, and the setup behind it.</p>
+    </div>
+    <div class="seg" role="group" aria-label="Calculation mode">
+      <button id="mGoal" aria-pressed="true">I know my meeting goal</button>
+      <button id="mVol" aria-pressed="false">I know my email volume</button>
+    </div>
+  </header>
+
+  <div class="grid">
+    <!-- INPUTS -->
+    <section class="panel" aria-label="Inputs">
+      <div class="group goal">
+        <div id="goalBox">
+          <label for="goal">Meetings held per month</label>
+          <input id="goal" type="number" min="1" max="1000" value="10" inputmode="numeric">
+          <input id="goalR" type="range" min="1" max="100" value="10" aria-label="Meetings per month slider">
+        </div>
+        <div id="volBox" hidden>
+          <label for="vol">Cold emails per day</label>
+          <input id="vol" type="number" min="10" max="100000" step="10" value="1000" inputmode="numeric">
+          <input id="volR" type="range" min="50" max="20000" step="50" value="1000" aria-label="Emails per day slider">
+        </div>
+      </div>
+
+      <div class="group">
+        <h2>Your deals</h2>
+        <div class="field"><span>Average client lifetime value</span><div class="num"><input id="ltv" type="number" min="0" step="100" value="5000"><i class="cs">$</i></div></div>
+        <div class="field"><span>Close rate<small>From meetings held</small></span><div class="num"><input id="close" type="number" min="0" max="100" step="1" value="20"><i>%</i></div></div>
+      </div>
+
+      <div class="group">
+        <h2>Funnel</h2>
+        <div class="field wide"><span>Market<small>Local-language markets reply about 2× more</small></span>
+          <div class="seg" role="group" aria-label="Market"><button id="mkUS" aria-pressed="true">US / English</button><button id="mkLocal" aria-pressed="false">Local language</button></div></div>
+        <div class="presets" role="group" aria-label="Scenario" style="margin-top:12px">
+          <button data-p="starting" aria-pressed="false">Starting out</button>
+          <button data-p="established" aria-pressed="true">Established</button>
+          <button data-p="optimized" aria-pressed="false">Optimized</button>
+        </div>
+        <p class="note" id="customNote"></p>
+        <div class="field"><span>Reply rate<small>Per email sent</small></span><div class="num"><input id="reply" type="number" min="0.1" max="30" step="0.1" value="1"><i>%</i></div></div>
+        <div class="field"><span>Positive replies<small>Share of replies that are interested</small></span><div class="num"><input id="pos" type="number" min="1" max="100" step="1" value="15"><i>%</i></div></div>
+        <div class="field"><span>Leads that book<small>Interested leads who book a meeting</small></span><div class="num"><input id="book" type="number" min="1" max="100" step="1" value="40"><i>%</i></div></div>
+        <div class="field"><span>Show rate<small>Booked meetings that happen</small></span><div class="num"><input id="show" type="number" min="1" max="100" step="1" value="80"><i>%</i></div></div>
+      </div>
+
+      <div class="group">
+        <h2>Cost</h2>
+        <div class="field wide"><span>Inboxes</span>
+          <div class="seg" role="group" aria-label="Inbox provider"><button id="pvGM" aria-pressed="true">Google / Microsoft</button><button id="pvAlt" aria-pressed="false">Alternative</button></div></div>
+        <div class="field wide"><span>Billing</span>
+          <div class="seg" role="group" aria-label="Billing"><button id="blM" aria-pressed="true">Monthly</button><button id="blA" aria-pressed="false">Annual</button></div></div>
+        <div class="field"><span>Currency<small>PLN is an estimate</small></span><select id="cur"><option value="USD">USD</option><option value="PLN">PLN</option></select></div>
+        <label class="check"><input type="checkbox" id="keepWarm" checked> Keep spare inboxes warming</label>
+        <div class="field"><span>Custom quote<small>Overrides the list-price cost</small></span><div class="num"><input id="override" type="number" min="0" step="10" placeholder="Optional"><i class="cs">$</i></div></div>
+      </div>
+
+      <div class="group">
+        <details class="adv">
+          <summary>Sending setup</summary>
+          <div class="field"><span>Sending days per month</span><div class="num"><input id="days" type="number" min="1" max="31" value="21"></div></div>
+          <div class="field"><span>Emails per inbox per day</span><div class="num"><input id="perAcct" type="number" min="5" max="100" value="25"></div></div>
+          <div class="field"><span>Inboxes per domain</span><div class="num"><input id="perDom" type="number" min="1" max="10" value="3"></div></div>
+          <div class="field"><span>Backup inboxes<small>Extra for rotation</small></span><div class="num"><input id="backup" type="number" min="0" max="100" value="30"><i>%</i></div></div>
+          <div class="field"><span>Scaling inboxes<small>Extra for growth</small></span><div class="num"><input id="scale" type="number" min="0" max="100" value="10"><i>%</i></div></div>
+        </details>
+      </div>
+    </section>
+
+    <!-- RESULTS -->
+    <section class="panel" aria-label="Results" aria-live="polite">
+      <p class="lead" id="lead"></p>
+
+      <div class="trio">
+        <div>
+          <p class="k">It costs</p>
+          <p class="big" id="tCost"></p>
+          <p class="small" id="tCostSub"></p>
+        </div>
+        <div>
+          <p class="k">Pipeline</p>
+          <p class="big" id="tDeals"></p>
+          <p class="small" id="tDealsSub"></p>
+        </div>
+        <div>
+          <p class="k">Potential revenue</p>
+          <p class="big" id="tRev"></p>
+          <p class="small" id="tRevSub"></p>
+        </div>
+      </div>
+
+      <p class="setup" id="setup"></p>
+      <p class="disclaimer">Estimate based on typical campaign benchmarks, not a guarantee.</p>
+      <p class="warnline" id="warn" hidden></p>
+
+      <details class="math" id="math">
+        <summary>Show the math</summary>
+        <div class="mathgrid">
+          <div>
+            <p class="subh">Funnel per month</p>
+            <ol class="ladder" id="ladder"></ol>
+            <p class="note" id="range" style="margin-top:10px"></p>
+          </div>
+          <div>
+            <div class="block">
+              <p class="subh">Monthly cost</p>
+              <div id="costRows"></div>
+            </div>
+            <div class="block">
+              <p class="subh">Per result</p>
+              <div class="kv"><span>Cost per meeting held</span><strong id="cpm"></strong></div>
+              <div class="kv"><span>Cost per deal</span><strong id="cpd"></strong></div>
+            </div>
+            <div class="block">
+              <p class="subh">Infrastructure</p>
+              <div class="kv"><span>Sending</span><strong id="infP"></strong></div>
+              <div class="kv"><span>Backup</span><strong id="infB"></strong></div>
+              <div class="kv"><span>Scaling</span><strong id="infS"></strong></div>
+            </div>
+          </div>
+        </div>
+      </details>
+
+      <div class="foot">
+        <span class="status" id="status" role="status"></span>
+        <button class="btn" id="copy">Copy summary</button>
+      </div>
+    </section>
+  </div>
+</div>
+<textarea class="copybox" id="copybox" aria-hidden="true" tabindex="-1"></textarea>
+
+<script>
+// Funnel presets. Reply rate: ~0.5% is a typical US median, 1% good, 2% a strong campaign.
+// Positive replies: most campaigns land at 10–20% of replies.
+const PRESETS={
+  starting:{reply:0.5,pos:10,book:30,name:"Starting out"},
+  established:{reply:1,pos:15,book:40,name:"Established"},
+  optimized:{reply:2,pos:20,book:50,name:"Optimized"}
+};
+// Woodpecker Email tiers, USD list prices (Dec 2026). m = monthly, a = per month on annual billing, wu = warm-ups included.
+// Edit these if prices change.
+const TIERS=[
+  {cap:5000,m:39,a:26,wu:3,name:"5k"},
+  {cap:50000,m:79,a:52.66,wu:10,name:"50k"},
+  {cap:100000,m:119,a:79.33,wu:15,name:"100k"},
+  {cap:250000,m:219,a:146,wu:30,name:"250k"},
+  {cap:500000,m:499,a:332.66,wu:65,name:"500k"},
+  {cap:1000000,m:999,a:666,wu:95,name:"1M"}
+];
+const PLN_RATE=170/39; // from the 5k tier: $39 = 170 zł
+const WARMUP=5, DOMAIN_MO=1;
+
+const $=id=>document.getElementById(id);
+const st={mode:"goal",market:"us",provider:"gm",billing:"m"};
+function v(id){const n=parseFloat($(id).value);return isFinite(n)?n:0}
+function fmt(n,d=0){return n.toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d})}
+function cur(){return $("cur").value}
+function rate(){return cur()==="PLN"?PLN_RATE:1}
+function money(n){const s=fmt(Math.round(n));return cur()==="PLN"?s+" zł":"$"+s}
+function usd(n){return money(n*rate())}
+
+function rates(){const m=st.market==="local"?2:1;return{reply:v("reply")*m,baseReply:v("reply"),pos:v("pos"),book:v("book"),show:v("show"),mult:m}}
+function funnel(r,emailsMo){
+  const replies=emailsMo*r.reply/100, leads=replies*r.pos/100, booked=leads*r.book/100, held=booked*r.show/100;
+  return{emailsMo,replies,leads,booked,held};
+}
+function emailsForGoal(r,held){const k=(r.reply/100)*(r.pos/100)*(r.book/100)*(r.show/100);return k>0?held/k:0}
+function infra(perDay){
+  const per=Math.max(1,v("perAcct")), dom=Math.max(1,v("perDom"));
+  const p=Math.ceil(perDay/per), b=Math.ceil(p*v("backup")/100), s=Math.ceil(p*v("scale")/100);
+  const dp=Math.ceil(p/dom), db=Math.ceil(b/dom), ds=Math.ceil(s/dom);
+  return{p,b,s,dp,db,ds,acc:p+b+s,dom:dp+db+ds};
+}
+function tierFor(emailsMo){return TIERS.find(t=>emailsMo<=t.cap)||{...TIERS[TIERS.length-1],over:true}}
+function costs(emailsMo,inf){
+  const t=tierFor(emailsMo), annual=st.billing==="a";
+  const plan=annual?t.a:t.m;
+  const inboxPrice=st.provider==="gm"?(annual?4:6):(annual?3:4);
+  const inboxes=inf.acc*inboxPrice;
+  const domains=inf.dom*DOMAIN_MO;
+  const spare=$("keepWarm").checked?Math.max(0,inf.b+inf.s-t.wu)*WARMUP:0;
+  const running=plan+inboxes+domains+spare;
+  const warmFirst=Math.max(0,inf.acc-t.wu)*WARMUP;
+  const first=plan+inboxes+warmFirst+inf.dom*12;
+  return{t,plan,inboxPrice,inboxes,domains,spare,running,warmFirst,first};
+}
+
+function syncPreset(){
+  let match=null;const r={reply:v("reply"),pos:v("pos"),book:v("book")};
+  for(const k in PRESETS){const p=PRESETS[k];if(p.reply===r.reply&&p.pos===r.pos&&p.book===r.book)match=k}
+  document.querySelectorAll(".presets button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.p===match?"true":"false"));
+  $("customNote").textContent=match?"":"Custom rates, using your own numbers";
+  return match;
+}
+
+let last={};
+function calc(){
+  const r=rates(), days=Math.max(1,v("days"));
+  const emailsMo = st.mode==="goal" ? emailsForGoal(r,v("goal")) : v("vol")*days;
+  const perDay=emailsMo/days, f=funnel(r,emailsMo);
+  const deals=f.held*v("close")/100, rev=deals*v("ltv");
+  const inf=infra(perDay), c=costs(emailsMo,inf);
+  const ov=v("override"), cost = ov>0 ? ov : c.running*rate();   // in selected currency
+  const preset=syncPreset();
+
+  // lead sentence
+  $("lead").textContent = st.mode==="goal"
+    ? `To hold ${fmt(v("goal"))} meetings a month, send ${fmt(Math.ceil(perDay))} emails a day.`
+    : `${fmt(Math.round(perDay))} emails a day brings ${fmt(f.held,1)} meetings a month.`;
+
+  // the three numbers
+  if(rev>0){
+    $("tCost").innerHTML=fmt(cost/rev*100,cost/rev*100<10?1:0)+'%<span class="unit">of revenue</span>';
+    $("tRevSub").innerHTML=`<b>${money(rev/cost)}</b> back for every ${cur()==="PLN"?"1 zł":"$1"} spent`;
+  }else{
+    $("tCost").textContent=money(cost);
+    $("tRevSub").textContent="Add a lifetime value to see the return";
+  }
+  $("tCostSub").innerHTML=`<b>${money(cost)}</b> a month to run${ov>0?" (custom quote)":""}`;
+  $("tDeals").innerHTML=`${fmt(deals,1)}<span class="unit">deals a month</span>`;
+  $("tDealsSub").innerHTML=`from <b>${fmt(f.held,1)}</b> meetings held`;
+  $("tRev").textContent=money(rev);
+
+  // setup line
+  $("setup").innerHTML=`Setup: <b>${fmt(Math.ceil(perDay))} emails/day</b>, ${fmt(inf.acc)} inboxes, ${fmt(inf.dom)} domains, ${c.t.name} plan. <span class="nw">Month 1 with warm-up: ${usd(c.first)}</span>`;
+  const w=$("warn");
+  if(c.t.over){w.hidden=false;w.textContent="Over 1M emails a month: this needs a custom quote."}
+  else w.hidden=true;
+
+  // ladder
+  const steps=[
+    ["Emails sent",`${fmt(Math.round(perDay))} a day over ${days} days`,fmt(Math.round(f.emailsMo))],
+    ["Replies",`${fmt(r.baseReply,1)}% reply rate${r.mult>1?" × 2 local market":""}`,fmt(Math.round(f.replies))],
+    ["Interested leads",`${r.pos}% of replies`,fmt(f.leads,1)],
+    ["Meetings booked",`${r.book}% of leads`,fmt(f.booked,1)],
+    ["Meetings held",`${r.show}% show up`,fmt(f.held,1)],
+    ["Deals won",`${v("close")}% close`,fmt(deals,1)]
+  ];
+  $("ladder").innerHTML=steps.map(s=>`<li><span class="dot"></span><span class="lbl">${s[0]}<small>${s[1]}</small></span><span class="val">${s[2]}</span></li>`).join("");
+
+  // scenario range (same show rate and market)
+  const out=["starting","optimized"].map(k=>{
+    const p={...PRESETS[k],show:v("show")};p.reply=p.reply*r.mult;
+    return st.mode==="goal"?Math.ceil(emailsForGoal(p,v("goal"))/days):funnel(p,emailsMo).held*v("close")/100;
+  });
+  $("range").textContent = st.mode==="goal"
+    ? `Across scenarios: ${fmt(out[1])} (Optimized) to ${fmt(out[0])} (Starting out) emails a day.`
+    : `Across scenarios: ${fmt(out[0],1)} (Starting out) to ${fmt(out[1],1)} (Optimized) deals a month.`;
+
+  // cost rows
+  const bill=st.billing==="a"?"annual billing":"monthly billing";
+  $("costRows").innerHTML=[
+    [`Email plan (${c.t.name}, ${bill})`,usd(c.plan)],
+    [`${fmt(inf.acc)} inboxes × ${usd(c.inboxPrice)}`,usd(c.inboxes)],
+    [`${fmt(inf.dom)} domains<span class="hint">Billed yearly, ${usd(inf.dom*12)} upfront</span>`,usd(c.domains)],
+    [`Spare inboxes warming<span class="hint">${c.t.wu} warm-ups included in the plan</span>`,usd(c.spare)]
+  ].map(x=>`<div class="kv"><span>${x[0]}</span><strong>${x[1]}</strong></div>`).join("")
+  +`<div class="kv total"><span>Per month, list price</span><strong>${usd(c.running)}</strong></div>`
+  +`<div class="kv"><span>First month<span class="hint">Adds warm-up for all inboxes (${usd(c.warmFirst)}) and a year of domains</span></span><strong>${usd(c.first)}</strong></div>`
+  +(ov>0?`<div class="kv"><span>Custom quote used above</span><strong>${money(ov)}</strong></div>`:"");
+
+  $("cpm").textContent=f.held>0?money(cost/f.held):"–";
+  $("cpd").textContent=deals>0?money(cost/deals):"–";
+  $("infP").textContent=`${inf.p} inboxes, ${inf.dp} domains`;
+  $("infB").textContent=`${inf.b} inboxes, ${inf.db} domains`;
+  $("infS").textContent=`${inf.s} inboxes, ${inf.ds} domains`;
+
+  last={r,days,perDay,f,deals,rev,cost,inf,c,preset,ov};
+}
+
+function summary(){
+  const L=last, sc=L.preset?PRESETS[L.preset].name:"Custom";
+  const lines=[
+    "Your outbound plan","",
+    st.mode==="goal"?`Goal: ${fmt(v("goal"))} meetings held per month`:`Volume: ${fmt(Math.round(L.perDay))} emails per day`,
+    `Cost: ${money(L.cost)} per month${L.rev>0?` (${fmt(L.cost/L.rev*100,1)}% of the revenue it brings in)`:""}`,
+    `Deals: ${fmt(L.deals,1)} per month, from ${fmt(L.f.held,1)} meetings held`,
+    `Revenue: ${money(L.rev)} per month of sending (client lifetime value)${L.rev>0?`, ${money(L.rev/L.cost)} back for every ${cur()==="PLN"?"1 zł":"$1"} spent`:""}`,
+    "",
+    `Setup: ${fmt(Math.ceil(L.perDay))} emails a day from ${L.inf.acc} inboxes on ${L.inf.dom} domains, ${L.c.t.name} Email plan`,
+    `First month including warm-up: ${usd(L.c.first)}`,
+    "",
+    `Assumptions (${sc}${st.market==="local"?", local-language market":""}): ${fmt(L.r.baseReply,1)}% reply rate, ${L.r.pos}% positive, ${L.r.book}% book a meeting, ${L.r.show}% show up, ${v("close")}% close.`,
+    "Estimate based on typical campaign benchmarks, not a guarantee."
+  ];
+  return lines.join("\n");
+}
+async function copy(){
+  const t=summary();
+  try{await navigator.clipboard.writeText(t);done()}
+  catch(e){const ta=$("copybox");ta.value=t;ta.select();try{document.execCommand("copy");done()}catch(_){$("status").textContent="Copy blocked by the browser"}}
+}
+function done(){$("status").textContent="Summary copied";setTimeout(()=>$("status").textContent="",2500)}
+
+function seg(ids,key,vals){
+  ids.forEach((id,i)=>$(id).onclick=()=>{st[key]=vals[i];ids.forEach((j,k)=>$(j).setAttribute("aria-pressed",k===i));
+    if(key==="mode"){$("goalBox").hidden=vals[i]!=="goal";$("volBox").hidden=vals[i]!=="vol"}
+    calc()});
+}
+seg(["mGoal","mVol"],"mode",["goal","vol"]);
+seg(["mkUS","mkLocal"],"market",["us","local"]);
+seg(["pvGM","pvAlt"],"provider",["gm","alt"]);
+seg(["blM","blA"],"billing",["m","a"]);
+document.querySelectorAll(".presets button").forEach(b=>b.onclick=()=>{
+  const p=PRESETS[b.dataset.p];$("reply").value=p.reply;$("pos").value=p.pos;$("book").value=p.book;calc();
+});
+$("goalR").oninput=e=>{$("goal").value=e.target.value;calc()};
+$("goal").addEventListener("input",()=>{$("goalR").value=Math.min(100,v("goal"))});
+$("volR").oninput=e=>{$("vol").value=e.target.value;calc()};
+$("vol").addEventListener("input",()=>{$("volR").value=Math.min(20000,v("vol"))});
+["goal","vol","ltv","close","reply","pos","book","show","override","days","perAcct","perDom","backup","scale"].forEach(id=>$(id).addEventListener("input",calc));
+$("keepWarm").addEventListener("change",calc);
+$("cur").onchange=()=>{document.querySelectorAll(".cs").forEach(e=>e.textContent=cur()==="PLN"?"zł":"$");calc()};
+$("copy").onclick=copy;
+calc();
+</script>
+</body>
+</html>
